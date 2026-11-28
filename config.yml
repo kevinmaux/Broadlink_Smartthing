@@ -1,0 +1,7 @@
+name: 'Broadlink RM (LAN)'
+packageKey: 'broadlink-rm-lan-community'
+permissions:
+  lan: {}
+  discovery: {}
+description: "Local IR/RF control for Broadlink RM4 Pro / RM4 mini / RM mini 3 / RM Pro. Learn codes and use them as buttons or on/off switches."
+vendorSupportInformation: "https://community.smartthings.com"

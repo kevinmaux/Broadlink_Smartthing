@@ -1,0 +1,51 @@
+name: broadlink-code-button
+components:
+  - id: main
+    capabilities:
+      - id: momentary
+        version: 1
+      - id: switch
+        version: 1
+    categories:
+      - name: RemoteController
+  - id: relearn
+    label: "Re-learn code"
+    capabilities:
+      - id: switch
+        version: 1
+preferences:
+  - name: controlType
+    title: "Control type"
+    description: "Button: one code, sent on each tap. On/Off switch: separate ON and OFF codes (if no OFF code is learned, OFF sends the ON code)."
+    required: true
+    preferenceType: enumeration
+    definition:
+      options:
+        button: "Button"
+        switch: "On/Off switch"
+      default: button
+  - name: repeats
+    title: "Repeat count"
+    description: "How many times the device repeats the signal. 0 keeps the learned value. Raise it if a device sometimes misses the command."
+    required: false
+    preferenceType: integer
+    definition:
+      minimum: 0
+      maximum: 10
+      default: 0
+  - name: codeOverride
+    title: "Code (optional)"
+    description: "Paste a Broadlink code (base64 or hex, e.g. from Home Assistant) to use instead of the learned one. Leave empty to use the learned code."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeOffOverride
+    title: "OFF code (optional)"
+    description: "Switch mode only. Paste an OFF code (base64 or hex) to use instead of the learned OFF code."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""

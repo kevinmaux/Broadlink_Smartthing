@@ -1,0 +1,31 @@
+name: broadlink-rm-ir
+components:
+  - id: main
+    capabilities:
+      - id: refresh
+        version: 1
+    categories:
+      - name: RemoteController
+  - id: learnIr
+    label: "Learn IR code"
+    capabilities:
+      - id: switch
+        version: 1
+preferences:
+  - name: learnTimeout
+    title: "Learning timeout (seconds)"
+    description: "How long to wait for a remote button press while learning."
+    required: false
+    preferenceType: integer
+    definition:
+      minimum: 10
+      maximum: 60
+      default: 30
+  - name: ipAddress
+    title: "IP address (optional)"
+    description: "Leave empty to find the Broadlink automatically. Set it only if discovery cannot reach it (e.g. another subnet)."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
