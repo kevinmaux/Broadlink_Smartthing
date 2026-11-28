@@ -49,6 +49,14 @@ local function is_child(device)
   return device.parent_assigned_child_key ~= nil
 end
 
+--- device:get_field() returns *no value at all* (not nil) for a missing field, so
+--- passing it straight into a C function such as tonumber() raises
+--- "bad argument #1 (value expected)". This wrapper always returns exactly one value.
+local function field(device, name)
+  local value = device:get_field(name)
+  return value
+end
+
 local function pref(device, name)
   return device.preferences and device.preferences[name]
 end
@@ -232,7 +240,7 @@ local function start_learning(driver, device, component_id, kind, on_code)
     emit_switch(device, component_id, false)
     return
   end
-  if kind == "rf" and not model_for(parent:get_field(F.DEVTYPE)).rf then
+  if kind == "rf" and not model_for(field(parent, F.DEVTYPE)).rf then
     log.warn(string.format("[%s] this model has no RF transmitter, learning IR instead", parent.label))
     kind = "ir"
   end
@@ -282,7 +290,7 @@ end
 local function create_child(driver, parent, code)
   local existing = {}
   for _, d in ipairs(children_of(driver, parent)) do existing[d.parent_assigned_child_key] = true end
-  local n = math.floor(tonumber(parent:get_field(F.NEXT_KEY)) or 1)
+  local n = math.floor(tonumber(field(parent, F.NEXT_KEY)) or 1)
   while existing["code" .. n] do n = n + 1 end
   parent:set_field(F.NEXT_KEY, n + 1, { persist = true })
 
@@ -423,7 +431,7 @@ local function parent_init(driver, device)
   cosock.spawn(function()
     local ok, err = with_client(driver, device, function(c) return c:auth() end)
     if ok then
-      log.info(string.format("[%s] ready (%s at %s)", device.label, model_for(device:get_field(F.DEVTYPE)).name,
+      log.info(string.format("[%s] ready (%s at %s)", device.label, model_for(field(device, F.DEVTYPE)).name,
         tostring(clients[device.id] and clients[device.id].ip)))
     else
       log.warn(string.format("[%s] not reachable yet: %s%s", device.label, tostring(err),
@@ -478,6 +486,9 @@ local function info_changed(driver, device, event, args)
     if (wanted == PROFILES.switch) ~= is_switch_profile then
       log.info(string.format("[%s] switching to %s", device.label, wanted))
       device:try_update_metadata({ profile = wanted })
+      -- The new profile is not applied yet: its components (Learn ON/OFF code) only
+      -- exist on the infoChanged event that follows, which initialises them.
+      return
     end
   elseif old.ipAddress ~= pref(device, "ipAddress") then
     local ip = manual_ip(device)
