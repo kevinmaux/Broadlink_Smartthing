@@ -239,6 +239,14 @@ local function parent_of(driver, device)
   return device
 end
 
+--- RF frequency (MHz) to learn on, or nil to let the Broadlink sweep for it.
+local function rf_frequency(parent)
+  local v = pref(parent, "rfFrequency")
+  if v == "auto" then return nil end
+  if v == "f315" then return 315.0 end
+  return 433.92
+end
+
 --- Start a background learning task. `on_code(raw)` is called with the learned code.
 local function start_learning(driver, device, component_id, kind, on_code)
   local key = device.id .. "/" .. component_id
@@ -261,18 +269,22 @@ local function start_learning(driver, device, component_id, kind, on_code)
   cosock.spawn(function()
     local timeout = tonumber(pref(parent, "learnTimeout")) or 30
     local stop = function() return state.cancel end
-    if kind == "rf" then
+    local fixed = kind == "rf" and rf_frequency(parent) or nil
+    if kind == "rf" and not fixed then
       log.info(string.format("[%s] RF learning: press and HOLD the remote button until it is detected...", parent.label))
-    else
+    elseif kind == "ir" then
       log.info(string.format("[%s] IR learning: point the remote at the Broadlink and press the button", parent.label))
     end
     local ok, code, err = pcall(with_client, driver, parent, function(c)
       if kind == "rf" then
-        return c:learn_rf(timeout, stop, function(phase)
-          if phase == "press" then
+        return c:learn_rf(timeout, stop, function(phase, freq)
+          if phase == "press" and fixed then
+            log.info(string.format("[%s] listening on %.2f MHz: press the remote button (a short press)",
+              parent.label, freq / 1000))
+          elseif phase == "press" then
             log.info(string.format("[%s] RF frequency detected: release, then press the button briefly", parent.label))
           end
-        end)
+        end, fixed)
       end
       return c:learn_ir(timeout, stop)
     end)
@@ -286,6 +298,10 @@ local function start_learning(driver, device, component_id, kind, on_code)
       on_code(code)
     else
       log.warn(string.format("[%s] learning stopped: %s", device.label, tostring(err)))
+      if fixed and err ~= "cancelled" then
+        log.info(string.format("[%s] nothing received on %.2f MHz: keep the remote close to the Broadlink, or set "
+          .. "'RF frequency' to Auto-detect in the Broadlink's settings", parent.label, fixed))
+      end
     end
   end, "broadlink learn " .. key)
 end

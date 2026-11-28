@@ -48,9 +48,13 @@ In the SmartThings app: **+ → Device → Scan for nearby devices**. After a fe
 
 **RF (433/315 MHz: blinds, sockets, ceiling fans...). RM4 Pro only.**
 1. Turn **Learn RF code** on.
-2. **Press and hold** the remote button for about 3–5 s while the Broadlink finds the frequency.
-3. **Release it, then press it once briefly.**
-4. A new device called **RF code N** appears.
+2. Hold the remote close to the Broadlink and press the button once, within 30 s.
+3. The switch turns itself off, and a new device called **RF code N** appears.
+
+The Broadlink listens on 433.92 MHz by default, which suits most remotes in Europe. For a 315 MHz remote, or if nothing is learned, change **RF frequency** in the Broadlink device's settings:
+
+- **315 MHz**: same single press.
+- **Auto-detect**: the Broadlink scans for the frequency first. **Press and hold** the button for about 3–5 s until it locks on, then **release it and press it once briefly.**
 
 If nothing happens before the timeout, the switch turns back off. Try again. You can change the timeout in the Broadlink device's settings (10–60 s).
 
@@ -79,7 +83,7 @@ Other settings on each learned device:
 smartthings edge:drivers:logcat
 ```
 
-Pick the hub and the **Broadlink RM (LAN)** driver. The log shows each step: "press the button", "RF frequency detected: release, then press briefly", and the learned code in base64. Keep a copy of the codes if you like.
+Pick the hub and the **Broadlink RM (LAN)** driver. The log shows each step ("press the button", or with Auto-detect "RF frequency detected: release, then press briefly"), any error from the Broadlink, and the learned code in base64. Keep a copy of the codes if you like.
 
 ## Troubleshooting
 
@@ -88,7 +92,7 @@ Pick the hub and the **Broadlink RM (LAN)** driver. The log shows each step: "pr
 | Nothing found when scanning | The Broadlink must be on the hub's subnet and **unlocked**. Check `logcat`: an "ignoring device type 0x...." line means the model isn't in the driver's list. Send me that number. |
 | Broadlink shows *Offline* | Check that it's powered and on Wi-Fi, then pull down to refresh the device page. If it's on another subnet or VLAN, set **IP address** in its settings. |
 | An IR device reacts only sometimes | Increase **Repeat count**, or move the Broadlink so it has a clear line of sight. |
-| RF learning never detects a frequency | Hold the button longer (up to ~5 s) and keep the remote close to the Broadlink. Some rolling-code remotes (garage doors, car keys) can't be learned by any Broadlink. |
+| RF learning gets nothing | Keep the remote close to the Broadlink. If the remote isn't 433.92 MHz, set **RF frequency** to 315 MHz or Auto-detect (then hold the button up to ~5 s until it's detected). Some rolling-code remotes (garage doors, car keys) can't be learned by any Broadlink. |
 | A switch's state is wrong | IR and RF are one-way, so the driver can't read the real state. Toggle it once to resync. |
 
 ## How it works
