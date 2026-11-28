@@ -239,37 +239,51 @@ function Client:learn_ir(timeout, should_stop)
   return wait_for_code(self, timeout or 30, should_stop)
 end
 
---- Learn an RF code (RM Pro models). `on_phase("hold"|"press")` reports progress.
-function Client:learn_rf(timeout, should_stop, on_phase)
+--- Learn an RF code (RM Pro models).
+-- `frequency` (MHz, e.g. 433.92) skips the frequency sweep: the Broadlink listens on that
+-- frequency straight away and one short press is enough. Without it the Broadlink first sweeps
+-- for the remote's frequency, which needs the button held down until it locks on.
+-- `on_phase("hold"|"press", freq_raw)` reports progress.
+function Client:learn_rf(timeout, should_stop, on_phase, frequency)
   timeout = timeout or 30
-  local ok, err = self:sweep_frequency()
-  if ok == nil then return nil, err end
-  if on_phase then on_phase("hold") end
-
   local freq
-  local deadline = self.socket.gettime() + timeout
-  while self.socket.gettime() < deadline do
-    if should_stop and should_stop() then
+  if frequency and frequency > 0 then
+    freq = math.floor(frequency * 1000 + 0.5)
+  else
+    local ok, err = self:sweep_frequency()
+    if ok == nil then return nil, err end
+    if on_phase then on_phase("hold") end
+
+    local last_err
+    local deadline = self.socket.gettime() + timeout
+    while self.socket.gettime() < deadline do
+      if should_stop and should_stop() then
+        self:cancel_sweep()
+        return nil, "cancelled"
+      end
+      self.socket.sleep(1)
+      local found, raw = self:check_frequency()
+      if found then
+        freq = raw
+        break
+      elseif found == nil and raw ~= last_err then
+        last_err = raw
+        if self.log then self.log.warn("broadlink: frequency check failed: " .. tostring(raw)) end
+      end
+    end
+    if not freq then
       self:cancel_sweep()
-      return nil, "cancelled"
+      return nil, "no RF frequency detected within " .. timeout .. "s" .. (last_err and (" (" .. last_err .. ")") or "")
     end
-    self.socket.sleep(1)
-    local found, raw = self:check_frequency()
-    if found then
-      freq = raw
-      break
-    end
+    if self.log then self.log.info(string.format("broadlink: RF frequency found: %.2f MHz", freq / 1000)) end
   end
-  if not freq then
-    self:cancel_sweep()
-    return nil, "no RF frequency detected within " .. timeout .. "s"
-  end
-  if self.log then self.log.info(string.format("broadlink: RF frequency found: %.2f MHz", freq / 1000)) end
 
   if on_phase then on_phase("press", freq) end
-  ok, err = self:find_rf_packet(freq)
+  local ok, err = self:find_rf_packet(freq)
   if ok == nil then return nil, "could not start RF capture: " .. tostring(err) end
-  return wait_for_code(self, timeout, should_stop)
+  local code, werr = wait_for_code(self, timeout, should_stop)
+  if not code then self:cancel_sweep() end -- leave learning mode
+  return code, werr
 end
 
 M.Client = Client
