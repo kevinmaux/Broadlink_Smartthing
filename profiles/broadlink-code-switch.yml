@@ -19,13 +19,14 @@ components:
 preferences:
   - name: controlType
     title: "Control type"
-    description: "Button: one code, sent on each tap. On/Off switch: separate ON and OFF codes (if no OFF code is learned, OFF sends the ON code)."
+    description: "Button: one code, sent on each tap. On/Off switch: separate ON and OFF codes (if no OFF code is learned, OFF sends the ON code). Bulb: ON/OFF plus Color 1-3 and Mode 1-3 buttons."
     required: true
     preferenceType: enumeration
     definition:
       options:
         button: "Button"
         switch: "On/Off switch"
+        bulb: "Bulb (on/off, colors, modes)"
       default: button
   - name: repeats
     title: "Repeat count"

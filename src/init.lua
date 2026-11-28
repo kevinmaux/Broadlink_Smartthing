@@ -1,8 +1,8 @@
 -- SmartThings Edge LAN driver for Broadlink RM IR/RF blasters.
 --
 -- Parent device: the Broadlink itself, with "Learn IR code" / "Learn RF code" switches.
--- Each learned code becomes a child device that is either a Button or an On/Off switch
--- (chosen per device in its settings).
+-- Each learned code becomes a child device that is a Button, an On/Off switch or a Bulb
+-- (on/off plus Color 1-3 and Mode 1-3 buttons), chosen per device in its settings.
 
 local Driver = require "st.driver"
 local capabilities = require "st.capabilities"
@@ -21,7 +21,15 @@ local PROFILES = {
   hub_ir = "broadlink-rm-ir",
   button = "broadlink-code-button",
   switch = "broadlink-code-switch",
+  bulb = "broadlink-code-bulb",
 }
+
+-- Bulb buttons (momentary components), each with its own learnable code.
+local BULB_BUTTONS = {
+  color1 = "Color 1", color2 = "Color 2", color3 = "Color 3",
+  mode1 = "Mode 1", mode2 = "Mode 2", mode3 = "Mode 3",
+}
+local LEARN_ARM_SECONDS = 60
 
 local F = {
   IP = "ip",
@@ -37,6 +45,7 @@ local F = {
 local discovered = {} -- mac_hex -> hello info, bridges discovery and the `added` event
 local clients = {}    -- parent device id -> broadlink client
 local learning = {}   -- device id .. "/" .. component -> { cancel = bool }
+local armed = {}      -- bulb device id -> token while "Learn a code" waits for a control tap
 
 local switch_on = capabilities.switch.switch.on
 local switch_off = capabilities.switch.switch.off
@@ -315,13 +324,26 @@ end
 -- Sending
 --------------------------------------------------------------------------------
 
+--- Device field holding the learned code for a target ("on", "off", "color1", "mode2", ...).
+local function code_field(which)
+  if which == "on" then return F.CODE_ON end
+  if which == "off" then return F.CODE_OFF end
+  return "code_" .. which
+end
+
+--- Preference that overrides the code for a target: codeOverride, codeOffOverride, codeColor1Override...
+local function code_pref(which)
+  if which == "on" then return "codeOverride" end
+  return "code" .. which:sub(1, 1):upper() .. which:sub(2) .. "Override"
+end
+
 local function child_code(device, which)
-  local pref_name = which == "off" and "codeOffOverride" or "codeOverride"
+  local pref_name = code_pref(which)
   local text = pref(device, pref_name)
   local raw, perr = codec.parse_user_code(text)
   if raw then return raw end
   if perr then log.warn(string.format("[%s] ignoring setting '%s': %s", device.label, pref_name, perr)) end
-  local b64 = device:get_field(which == "off" and F.CODE_OFF or F.CODE_ON)
+  local b64 = device:get_field(code_field(which))
   if b64 then return codec.b64decode(b64) end
   if which == "off" then return child_code(device, "on") end -- toggle-style devices: same code
   return nil
@@ -330,7 +352,7 @@ end
 local function send_child(driver, device, which)
   local code = child_code(device, which)
   if not code then
-    log.warn(string.format("[%s] no %s code yet: learn one first", device.label, which == "off" and "OFF" or "ON"))
+    log.warn(string.format("[%s] no %s code yet: learn one first", device.label, BULB_BUTTONS[which] or which:upper()))
     return false
   end
   code = codec.with_repeats(code, pref(device, "repeats"))
@@ -348,6 +370,44 @@ end
 -- Capability handlers
 --------------------------------------------------------------------------------
 
+local function is_bulb(device)
+  return device.profile.components.learn ~= nil and device.profile.components.color1 ~= nil
+end
+
+local function disarm(device)
+  armed[device.id] = nil
+  if not learning[device.id .. "/learn"] then emit_switch(device, "learn", false) end
+end
+
+--- Bulb "Learn a code" switch turned on: the next control tapped learns its code.
+local function arm_learning(device)
+  local token = {}
+  armed[device.id] = token
+  emit_switch(device, "learn", true)
+  log.info(string.format("[%s] learn mode: tap the control to learn (ON, OFF, a color or a mode) within %d s",
+    device.label, LEARN_ARM_SECONDS))
+  device.thread:call_with_delay(LEARN_ARM_SECONDS, function()
+    if armed[device.id] == token then
+      log.info(string.format("[%s] learn mode timed out", device.label))
+      disarm(device)
+    end
+  end)
+end
+
+--- If the bulb is in learn mode, learn the code for `which` and return true.
+local function learn_if_armed(driver, device, which)
+  if not armed[device.id] then return false end
+  armed[device.id] = nil
+  local name = BULB_BUTTONS[which] or which:upper()
+  log.info(string.format("[%s] learning the %s code", device.label, name))
+  start_learning(driver, device, "learn", device:get_field(F.KIND) or "ir", function(code)
+    device:set_field(code_field(which), codec.b64encode(code), { persist = true })
+    if which == "on" then device:set_field(F.KIND, codec.code_kind(code), { persist = true }) end
+    log.info(string.format("[%s] %s code saved", device.label, name))
+  end)
+  return true
+end
+
 local function handle_switch(driver, device, command, on)
   local comp = command.component
   if not is_child(device) then
@@ -364,6 +424,25 @@ local function handle_switch(driver, device, command, on)
     return
   end
 
+  if is_bulb(device) then
+    if comp == "learn" then
+      if on then
+        arm_learning(device)
+      elseif learning[device.id .. "/learn"] then
+        stop_learning(device, "learn")
+      else
+        disarm(device)
+      end
+      return
+    end
+    if comp == "main" and learn_if_armed(driver, device, on and "on" or "off") then
+      -- keep the light's shown state: this tap was for learning, nothing was sent
+      local previous = device:get_latest_state("main", capabilities.switch.ID, capabilities.switch.switch.NAME)
+      emit_switch(device, "main", previous == "on")
+      return
+    end
+  end
+
   local kind = device:get_field(F.KIND) or "ir"
   if comp == "relearn" or comp == "learnOn" or comp == "learnOff" then
     if not on then return stop_learning(device, comp) end
@@ -376,8 +455,8 @@ local function handle_switch(driver, device, command, on)
   end
 
   -- main component
-  if device.profile.components.learnOn then
-    -- On/Off switch profile
+  if device.profile.components.learnOn or is_bulb(device) then
+    -- On/Off switch and Bulb profiles
     local previous = device:get_latest_state("main", capabilities.switch.ID, capabilities.switch.switch.NAME)
     if send_child(driver, device, on and "on" or "off") then
       emit_switch(device, "main", on)
@@ -397,7 +476,13 @@ local function handle_switch(driver, device, command, on)
 end
 
 local function handle_push(driver, device, command)
-  if is_child(device) then send_child(driver, device, "on") end
+  if not is_child(device) then return end
+  local comp = command.component
+  if BULB_BUTTONS[comp] then
+    if not learn_if_armed(driver, device, comp) then send_child(driver, device, comp) end
+    return
+  end
+  send_child(driver, device, "on")
 end
 
 local function handle_refresh(driver, device, command)
@@ -473,6 +558,7 @@ end
 
 local function device_removed(driver, device)
   clients[device.id] = nil
+  armed[device.id] = nil
   for key, state in pairs(learning) do
     if key:sub(1, #device.id + 1) == device.id .. "/" then state.cancel = true end
   end
@@ -481,13 +567,15 @@ end
 local function info_changed(driver, device, event, args)
   local old = (args and args.old_st_store and args.old_st_store.preferences) or {}
   if is_child(device) then
-    local wanted = pref(device, "controlType") == "switch" and PROFILES.switch or PROFILES.button
-    local is_switch_profile = device.profile.components.learnOn ~= nil
-    if (wanted == PROFILES.switch) ~= is_switch_profile then
+    local wanted = PROFILES[pref(device, "controlType") or "button"] or PROFILES.button
+    local current = is_bulb(device) and PROFILES.bulb
+      or (device.profile.components.learnOn and PROFILES.switch) or PROFILES.button
+    if wanted ~= current then
       log.info(string.format("[%s] switching to %s", device.label, wanted))
+      armed[device.id] = nil
       device:try_update_metadata({ profile = wanted })
-      -- The new profile is not applied yet: its components (Learn ON/OFF code) only
-      -- exist on the infoChanged event that follows, which initialises them.
+      -- The new profile is not applied yet: its components (Learn ON/OFF code, bulb
+      -- buttons...) only exist on the infoChanged event that follows, which initialises them.
       return
     end
   elseif old.ipAddress ~= pref(device, "ipAddress") then

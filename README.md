@@ -3,7 +3,7 @@
 Controls a Broadlink RM4 Pro (IR + RF), RM4 mini, RM mini 3 or RM Pro locally from your SmartThings hub. No cloud, no extra server.
 
 - **The Broadlink itself** shows up as a device with **Learn IR code** and **Learn RF code** switches.
-- **Each code you learn** becomes its own device. In its settings you choose whether it is a **Button** (tap to send) or an **On/Off switch** (separate ON and OFF codes).
+- **Each code you learn** becomes its own device. In its settings you choose whether it is a **Button** (tap to send), an **On/Off switch** (separate ON and OFF codes) or a **Bulb** (on/off plus Color 1–3 and Mode 1–3 buttons).
 - Learned devices work in routines, scenes and with voice assistants, like any other SmartThings device.
 
 ## Before you start
@@ -54,17 +54,23 @@ In the SmartThings app: **+ → Device → Scan for nearby devices**. After a fe
 
 If nothing happens before the timeout, the switch turns back off. Try again. You can change the timeout in the Broadlink device's settings (10–60 s).
 
-## Button or On/Off switch
+## Button, On/Off switch or Bulb
 
 Open a learned device → **⋮ → Settings → Control type**:
 
 - **Button**: tapping it (or turning it "on" from a routine or voice assistant) sends the code. It then springs back to off.
 - **On/Off switch**: two new controls appear, **Learn ON code** and **Learn OFF code**. If you never learn an OFF code, OFF sends the same code as ON, which suits devices with a single power-toggle button.
+- **Bulb**: an on/off light with six buttons, **Color 1–3** and **Mode 1–3**, plus one **Learn a code** switch. The code you first learned becomes the ON code. To learn any other code:
+  1. Turn **Learn a code** on.
+  2. Within 60 s, tap the control you want to teach: the light's **on** or **off**, a **Color** or a **Mode** button. Nothing is sent; the Broadlink starts listening.
+  3. Press the matching button on the bulb's remote. **Learn a code** turns itself off when the code is saved.
+
+  Repeat for each control. A button with no code yet does nothing (logcat says "no ... code yet").
 
 Other settings on each learned device:
 
 - **Repeat count**: makes the Broadlink repeat the signal. Raise it if a device sometimes misses a command (RF blinds often need 2–3).
-- **Code / OFF code**: paste a Broadlink code (base64 or hex) to use instead of learning one, for example from Home Assistant or the SmartIR code database.
+- **Code / OFF code** (and, for bulbs, **Color 1–3 / Mode 1–3 code**): paste a Broadlink code (base64 or hex) to use instead of learning one, for example from Home Assistant or the SmartIR code database.
 - **Re-learn code** (button mode): replaces the stored code.
 
 ## Watching the logs (handy while learning)
