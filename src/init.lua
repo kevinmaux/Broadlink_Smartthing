@@ -259,8 +259,15 @@ end
 --- What a learned device should learn next: "rf" or "ir".
 local function device_kind(device)
   local kind = device:get_field(F.KIND)
-  if kind then return kind end
+  if kind == "ir" or kind == "rf" then return kind end
   if tonumber(field(device, F.RF_FREQ)) then return "rf" end
+  -- older versions saved "unknown" for RF codes starting 0xB1: look at the code itself
+  local b64 = device:get_field(F.CODE_ON)
+  local learned = b64 and codec.code_kind(codec.b64decode(b64))
+  if learned == "ir" or learned == "rf" then
+    device:set_field(F.KIND, learned, { persist = true })
+    return learned
+  end
   for _, name in ipairs({ "codeOverride", "codeOffOverride" }) do
     local raw = codec.parse_user_code(pref(device, name))
     if raw then return codec.code_kind(raw) end
@@ -268,8 +275,15 @@ local function device_kind(device)
   return "ir"
 end
 
---- Start a background learning task. `on_code(raw, rf_freq)` is called with the learned code
---- and, for RF, the frequency it was captured on (kHz).
+--- Kind of a freshly learned code: from its type byte, else from how it was learned.
+local function learned_kind(code, learned_as)
+  local k = codec.code_kind(code)
+  if k == "unknown" then return learned_as end
+  return k
+end
+
+--- Start a background learning task. `on_code(raw, kind, rf_freq)` is called with the learned
+--- code, its kind ("ir"/"rf") and, for RF, the frequency it was captured on (kHz).
 local function start_learning(driver, device, component_id, kind, on_code)
   local key = device.id .. "/" .. component_id
   if learning[key] then return end
@@ -317,14 +331,16 @@ local function start_learning(driver, device, component_id, kind, on_code)
     if not ok then
       log.error(string.format("[%s] learning crashed: %s", device.label, tostring(code)))
     elseif code then
-      log.info(string.format("[%s] learned %s code (%d bytes): %s", device.label, codec.code_kind(code), #code,
-        codec.b64encode(code)))
-      if is_child(device) and captured_freq and codec.code_kind(code) == "rf" then
-        device:set_field(F.RF_FREQ, captured_freq, { persist = true })
+      local got = learned_kind(code, kind)
+      log.info(string.format("[%s] learned %s code (%d bytes, type 0x%02x%s): %s", device.label, got:upper(), #code,
+        code:byte(1), captured_freq and string.format(", %.2f MHz", captured_freq / 1000) or "", codec.b64encode(code)))
+      if is_child(device) then
+        if got == "rf" and captured_freq then device:set_field(F.RF_FREQ, captured_freq, { persist = true }) end
       end
-      on_code(code, captured_freq)
+      on_code(code, got, captured_freq)
     else
-      log.warn(string.format("[%s] learning stopped: %s", device.label, tostring(err)))
+      log.warn(string.format("[%s] %s learning stopped: %s", device.label, kind:upper(),
+        tostring(err or "no code received (no error from the Broadlink)")))
       if fixed and err ~= "cancelled" then
         log.info(string.format("[%s] nothing received on %.2f MHz: keep the remote close to the Broadlink and try "
           .. "again. If the frequency is wrong, set 'RF frequency' to Auto-detect in "
@@ -340,7 +356,7 @@ local function stop_learning(device, component_id)
 end
 
 --- Create a child device for a code learned on the parent.
-local function create_child(driver, parent, code, rf_freq)
+local function create_child(driver, parent, code, kind, rf_freq)
   local existing = {}
   for _, d in ipairs(children_of(driver, parent)) do existing[d.parent_assigned_child_key] = true end
   local n = math.floor(tonumber(field(parent, F.NEXT_KEY)) or 1)
@@ -348,8 +364,8 @@ local function create_child(driver, parent, code, rf_freq)
   parent:set_field(F.NEXT_KEY, n + 1, { persist = true })
 
   local key = "code" .. n
-  local kind = codec.code_kind(code)
   parent:set_field(F.PENDING .. key, codec.b64encode(code), { persist = true })
+  parent:set_field(F.PENDING .. key .. "_kind", kind, { persist = true })
   if kind == "rf" and rf_freq then parent:set_field(F.PENDING .. key .. "_freq", rf_freq, { persist = true }) end
   local label = string.format("%s code %d", kind == "rf" and "RF" or "IR", n)
   log.info(string.format("[%s] creating device '%s'", parent.label, label))
@@ -445,9 +461,9 @@ local function learn_if_armed(driver, device, which)
   armed[device.id] = nil
   local name = BULB_BUTTONS[which] or which:upper()
   log.info(string.format("[%s] learning the %s code", device.label, name))
-  start_learning(driver, device, "learn", device_kind(device), function(code)
+  start_learning(driver, device, "learn", device_kind(device), function(code, kind)
     device:set_field(code_field(which), codec.b64encode(code), { persist = true })
-    if which == "on" then device:set_field(F.KIND, codec.code_kind(code), { persist = true }) end
+    if which == "on" then device:set_field(F.KIND, kind, { persist = true }) end
     log.info(string.format("[%s] %s code saved", device.label, name))
   end)
   return true
@@ -459,8 +475,8 @@ local function handle_switch(driver, device, command, on)
     -- parent: learning switches
     if comp == "learnIr" or comp == "learnRf" then
       if on then
-        start_learning(driver, device, comp, comp == "learnRf" and "rf" or "ir", function(code, rf_freq)
-          create_child(driver, device, code, rf_freq)
+        start_learning(driver, device, comp, comp == "learnRf" and "rf" or "ir", function(code, kind, rf_freq)
+          create_child(driver, device, code, kind, rf_freq)
         end)
       else
         stop_learning(device, comp)
@@ -492,9 +508,9 @@ local function handle_switch(driver, device, command, on)
   if comp == "relearn" or comp == "learnOn" or comp == "learnOff" then
     if not on then return stop_learning(device, comp) end
     local field = comp == "learnOff" and F.CODE_OFF or F.CODE_ON
-    start_learning(driver, device, comp, kind, function(code)
+    start_learning(driver, device, comp, kind, function(code, got)
       device:set_field(field, codec.b64encode(code), { persist = true })
-      if field == F.CODE_ON then device:set_field(F.KIND, codec.code_kind(code), { persist = true }) end
+      if field == F.CODE_ON then device:set_field(F.KIND, got, { persist = true }) end
     end)
     return
   end
@@ -583,8 +599,11 @@ local function child_init(driver, device)
     local pending = parent and parent:get_field(key)
     if pending then
       device:set_field(F.CODE_ON, pending, { persist = true })
-      device:set_field(F.KIND, codec.code_kind(codec.b64decode(pending)), { persist = true })
+      local kind = parent:get_field(key .. "_kind")
+      if kind ~= "ir" and kind ~= "rf" then kind = codec.code_kind(codec.b64decode(pending)) end
+      device:set_field(F.KIND, kind, { persist = true })
       parent:set_field(key, nil, { persist = true })
+      parent:set_field(key .. "_kind", nil, { persist = true })
       local freq = parent:get_field(key .. "_freq")
       if freq then
         device:set_field(F.RF_FREQ, freq, { persist = true })
