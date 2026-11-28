@@ -28,15 +28,15 @@ preferences:
       default: 30
   - name: rfFrequency
     title: "RF frequency"
-    description: "433.92 MHz suits most remotes in Europe (315 MHz: older US remotes). The Broadlink listens on it right away, so a short press of the remote button is enough. Auto-detect makes the Broadlink scan for the frequency first: hold the button until it locks on, then press it again."
+    description: "Auto-detect: hold the remote button until the Broadlink finds its frequency, then press it once. The frequency is saved on the new device, so its other buttons need just one press. A fixed frequency skips the scan for every new device: one short press."
     required: false
     preferenceType: enumeration
     definition:
       options:
-        f433: "433.92 MHz (most remotes)"
-        f315: "315 MHz"
         auto: "Auto-detect (hold the button)"
-      default: f433
+        f433: "433.92 MHz"
+        f315: "315 MHz"
+      default: auto
   - name: ipAddress
     title: "IP address (optional)"
     description: "Leave empty to find the Broadlink automatically. Set it only if discovery cannot reach it (e.g. another subnet)."
