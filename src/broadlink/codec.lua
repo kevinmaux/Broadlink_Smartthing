@@ -55,11 +55,13 @@ function M.fromhex(hex)
   return (hex:gsub("%x%x", function(h) return string.char(tonumber(h, 16)) end))
 end
 
---- Broadlink code kind from its first byte: 0x26 = IR, 0xB2 = RF 433 MHz, 0xD7 = RF 315 MHz.
+--- Broadlink code kind from its first byte: 0x26 = IR; 0xB1 / 0xB2 = RF 433 MHz (0xB1 is what
+--- the RM4 Pro returns when learning on a set frequency), 0xD7 = RF 315 MHz.
+local RF_TYPES = { [0xB1] = true, [0xB2] = true, [0xD7] = true }
 function M.code_kind(code)
   local b = code and code:byte(1)
   if b == 0x26 then return "ir" end
-  if b == 0xB2 or b == 0xD7 then return "rf" end
+  if RF_TYPES[b] then return "rf" end
   return "unknown"
 end
 
@@ -76,7 +78,7 @@ function M.parse_user_code(text)
   end
   if not raw or #raw < 4 then return nil, "code is too short or not valid base64/hex" end
   if M.code_kind(raw) == "unknown" then
-    return nil, string.format("unrecognised code type 0x%02x (expected 0x26 IR, 0xb2/0xd7 RF)", raw:byte(1))
+    return nil, string.format("unrecognised code type 0x%02x (expected 0x26 IR, 0xb1/0xb2/0xd7 RF)", raw:byte(1))
   end
   return raw
 end
