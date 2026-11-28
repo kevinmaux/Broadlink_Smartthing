@@ -1,0 +1,128 @@
+name: broadlink-code-bulb
+components:
+  - id: main
+    capabilities:
+      - id: switch
+        version: 1
+    categories:
+      - name: Light
+  - id: color1
+    label: "Color 1"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: color2
+    label: "Color 2"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: color3
+    label: "Color 3"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: mode1
+    label: "Mode 1"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: mode2
+    label: "Mode 2"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: mode3
+    label: "Mode 3"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: learn
+    label: "Learn a code"
+    capabilities:
+      - id: switch
+        version: 1
+preferences:
+  - name: controlType
+    title: "Control type"
+    description: "Button: one code, sent on each tap. On/Off switch: separate ON and OFF codes (if no OFF code is learned, OFF sends the ON code). Bulb: ON/OFF plus Color 1-3 and Mode 1-3 buttons."
+    required: true
+    preferenceType: enumeration
+    definition:
+      options:
+        button: "Button"
+        switch: "On/Off switch"
+        bulb: "Bulb (on/off, colors, modes)"
+      default: button
+  - name: repeats
+    title: "Repeat count"
+    description: "How many times the device repeats the signal. 0 keeps the learned value. Raise it if a device sometimes misses the command."
+    required: false
+    preferenceType: integer
+    definition:
+      minimum: 0
+      maximum: 10
+      default: 0
+  - name: codeOverride
+    title: "ON code (optional)"
+    description: "Paste a Broadlink ON code (base64 or hex, e.g. from Home Assistant) to use instead of the learned one. Leave empty to use the learned code."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeOffOverride
+    title: "OFF code (optional)"
+    description: "Paste an OFF code (base64 or hex) to use instead of the learned OFF code."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeColor1Override
+    title: "Color 1 code (optional)"
+    description: "Paste a Color 1 code (base64 or hex) to use instead of the learned one."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeColor2Override
+    title: "Color 2 code (optional)"
+    description: "Paste a Color 2 code (base64 or hex) to use instead of the learned one."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeColor3Override
+    title: "Color 3 code (optional)"
+    description: "Paste a Color 3 code (base64 or hex) to use instead of the learned one."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeMode1Override
+    title: "Mode 1 code (optional)"
+    description: "Paste a Mode 1 code (base64 or hex) to use instead of the learned one."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeMode2Override
+    title: "Mode 2 code (optional)"
+    description: "Paste a Mode 2 code (base64 or hex) to use instead of the learned one."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
+  - name: codeMode3Override
+    title: "Mode 3 code (optional)"
+    description: "Paste a Mode 3 code (base64 or hex) to use instead of the learned one."
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      default: ""
