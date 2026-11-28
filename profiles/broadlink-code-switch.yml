@@ -28,6 +28,18 @@ preferences:
         switch: "On/Off switch"
         bulb: "Bulb (on/off, colors, modes)"
       default: button
+  - name: rfFrequency
+    title: "RF frequency (for learning)"
+    description: "Saved: reuse the frequency found when this device's first RF code was learned (one short press). Auto-detect: scan again (hold the button, then press it once) and save the new frequency."
+    required: false
+    preferenceType: enumeration
+    definition:
+      options:
+        saved: "Saved frequency"
+        auto: "Auto-detect again"
+        f433: "433.92 MHz"
+        f315: "315 MHz"
+      default: saved
   - name: repeats
     title: "Repeat count"
     description: "How many times the device repeats the signal. 0 keeps the learned value. Raise it if a device sometimes misses the command."
