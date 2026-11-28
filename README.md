@@ -20,7 +20,7 @@ You need the SmartThings CLI. Install [Node.js](https://nodejs.org), then run:
 npm install -g @smartthings/cli
 ```
 
-Unzip this folder, then run the commands below. The first CLI command opens a browser so you can sign in to your Samsung account.
+Unzip this folder, open a terminal **inside it** (the folder that contains `config.yml`), then run the commands below. The first CLI command opens a browser so you can sign in to your Samsung account.
 
 ```bash
 # 1. Create your own private driver channel (first time only)
@@ -30,7 +30,7 @@ smartthings edge:channels:create
 smartthings edge:channels:enroll
 
 # 3. Package, upload, assign to the channel and install on the hub (pick the channel/hub when prompted)
-smartthings edge:drivers:package ./broadlink-rm --install
+smartthings edge:drivers:package . --install
 ```
 
 To update the driver later, run step 3 again.
